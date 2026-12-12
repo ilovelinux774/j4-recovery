@@ -87,6 +87,45 @@ jobs:
       - name: 🧹 清理构建空间
         uses: rokibhasansagar/slimhub_actions@v3
 
+      - name: 📏 发布环境快照到 ci-debug
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          OUT="${GITHUB_WORKSPACE}/env-snapshot.txt"
+          {
+            echo "=== environment snapshot: run ${GITHUB_RUN_ID} ==="
+            date -u
+            echo "--- nproc ---"; nproc
+            echo "--- free ---"; free -h
+            echo "--- df ---"; df -h
+            echo "--- workspace ---"; ls -la "${GITHUB_WORKSPACE}"
+          } > "${OUT}" 2>&1 || true
+          rm -rf /tmp/ci-debug && mkdir -p /tmp/ci-debug && cd /tmp/ci-debug
+          git init -q .
+          git checkout -q -b ci-debug
+          cp "${OUT}" env-snapshot.txt
+          git add env-snapshot.txt
+          git -c user.name=ci-bot -c user.email=ci-bot@users.noreply.github.com commit -qm "env snapshot for run ${GITHUB_RUN_ID}"
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push -qf origin ci-debug
+
+      - name: 💾 释放预装工具占用空间
+        run: |
+          set -euo pipefail
+          avail=$(df -BG --output=avail "${GITHUB_WORKSPACE}" | tail -n 1 | tr -dc '0-9')
+          echo "available before: ${avail}G"
+          if [ "${avail}" -lt 60 ]; then
+            echo "disk below 60G - removing preinstalled toolchains"
+            sudo rm -rf /usr/local/lib/android /opt/hostedtoolcache /usr/share/dotnet \
+              /usr/local/lib/ghc* /usr/local/share/boost* /opt/ghc /usr/share/swift \
+              /usr/local/.ghcup /usr/share/miniconda /usr/share/az_* /usr/share/rust* \
+              /usr/local/cargo /usr/local/rustup 2>/dev/null || true
+            sudo docker image prune -af >/dev/null 2>&1 || true
+            sudo apt-get clean || true
+          fi
+          df -h "${GITHUB_WORKSPACE}"
+
       - name: 🧰 安装构建依赖环境
         id: setup_env
         env:
@@ -414,8 +453,8 @@ jobs:
 
           avail_gb="$(df -BG --output=avail "${GITHUB_WORKSPACE}" | tail -n 1 | tr -dc '0-9')"
           swap_gb=$((avail_gb - 40))
-          if [ "${swap_gb}" -gt 20 ]; then
-            swap_gb=20
+          if [ "${swap_gb}" -gt 10 ]; then
+            swap_gb=10
           fi
           if [ "${swap_gb}" -ge 4 ]; then
             echo "Allocating ${swap_gb}G build swapfile (disk avail before: ${avail_gb}G)..."
