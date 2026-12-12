@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Local manifest fragment: build OrangeFox's WLAN-enabled recovery source
+    branch (fox_16.0_wifidev) instead of the stock fox_16.0 branch.
+    The CI workflow installs this into .repo/local_manifests/.
+-->
+<manifest>
+    <extend-project name="bootable/Recovery" path="bootable/recovery"
+        revision="refs/heads/fox_16.0_wifidev" />
+</manifest>
