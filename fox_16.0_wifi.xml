@@ -3,8 +3,20 @@
     Local manifest fragment: build OrangeFox's WLAN-enabled recovery source
     branch (fox_16.0_wifidev) instead of the stock fox_16.0 branch.
     The CI workflow installs this into .repo/local_manifests/.
+
+    system/vold is pinned: its fox_16.0 branch was static from 2025-08-08
+    until 2026-12-04, when a burst of fscrypt refactors renamed
+    FSCRYPT_KEY_IDENTIFIER_HEX_SIZE and changed the
+    lookup_ref_tar()/fscrypt_policy_set_struct() signatures, breaking
+    fox_16.0_wifidev's bootable/recovery/libtar/extract.c (undeclared
+    identifier + incompatible pointer types). 953de960 is the last
+    revision before that burst - the exact state OrangeFox validated
+    on-device in the munch fox_16.0_wifi build of 2026-12-03.
+    Drop this pin once fox_16.0_wifidev is rebased onto the new vold API.
 -->
 <manifest>
     <extend-project name="bootable/Recovery" path="bootable/recovery"
         revision="refs/heads/fox_16.0_wifidev" />
+    <extend-project name="system/vold"
+        revision="953de9608eb78380b3c4e39e801c2bc0af7dbddc" />
 </manifest>
