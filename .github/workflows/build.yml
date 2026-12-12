@@ -769,6 +769,12 @@ jobs:
             echo "=== out dir contents ==="
             find "${FOX_DIR}/out/target/product" -maxdepth 3 -type f \( -name '*.img' -o -name '*.zip' \) 2>/dev/null | head -n 100 || true
             ls -la "${FOX_DIR}/out/target/product/${DEVICE_NAME}" 2>/dev/null | tail -n 60 || true
+            echo "=== soong product variables ==="
+            for vf in "${FOX_DIR}"/out/soong/soong.*.variables; do
+              [ -f "${vf}" ] || continue
+              echo "--- ${vf} (full) ---"
+              cat "${vf}" 2>&1 || true
+            done
           } > "${OUT}"
           if [ -f "${LOG}" ]; then
             {
