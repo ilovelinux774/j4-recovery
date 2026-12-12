@@ -546,13 +546,51 @@ jobs:
           MEM_MON_PID=$!
 
           JOBS="$(nproc)"
+          BUILD_LOG="${GITHUB_WORKSPACE}/build.log"
           if [ "${MANIFEST_BRANCH}" = "16.0" ] || [ "${BUILD_TARGET}" = "vendorboot" ]; then
-            "${BUILD_CMD}" -j"${JOBS}" "${BUILD_TARGET}image"
+            "${BUILD_CMD}" -j"${JOBS}" "${BUILD_TARGET}image" 2>&1 | tee -a "${BUILD_LOG}"
           else
-            "${BUILD_CMD}" -j"${JOBS}" adbd "${BUILD_TARGET}image"
+            "${BUILD_CMD}" -j"${JOBS}" adbd "${BUILD_TARGET}image" 2>&1 | tee -a "${BUILD_LOG}"
           fi
 
-      - name: Check image fits the 32 MB BOOT partition
+      - name: Publish failure log to ci-debug branch
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          LOG="${GITHUB_WORKSPACE}/build.log"
+          OUT="${GITHUB_WORKSPACE}/ci-failure.log"
+          {
+            echo "=== run ${GITHUB_RUN_ID} / attempt ${GITHUB_RUN_ATTEMPT} ==="
+            date -u
+            free -h || true
+            swapon --show || true
+            df -h || true
+            sudo dmesg -T 2>/dev/null | grep -iE 'oom|killed process|out of memory' | tail -n 30 || true
+          } > "${OUT}"
+          if [ -f "${LOG}" ]; then
+            {
+              echo "=== build.log head (first 100 KB) ==="
+              head -c 100000 "${LOG}"
+              echo ""
+              echo "=== build.log tail (last 300 KB) ==="
+              tail -c 300000 "${LOG}"
+            } >> "${OUT}"
+          else
+            echo "build.log not found" >> "${OUT}"
+          fi
+          rm -rf /tmp/ci-debug && mkdir -p /tmp/ci-debug && cd /tmp/ci-debug
+          git init -q .
+          git checkout -q -b ci-debug
+          cp "${OUT}" build-failure.log
+          git add build-failure.log
+          git -c user.name=ci-bot -c user.email=ci-bot@users.noreply.github.com commit -qm "failure log for run ${GITHUB_RUN_ID} attempt ${GITHUB_RUN_ATTEMPT}"
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push -qf origin ci-debug
+          echo "Published failure log to ci-debug branch"
+
+      - name: Check image fits the 32 MB BOOT/RECOVERY partitions
         run: |
           set -euo pipefail
           OUT="${FOX_DIR}/out/target/product/${DEVICE_NAME}"
@@ -562,7 +600,7 @@ jobs:
             sz="$(stat -c%s "${img}")"
             echo "$(basename "${img}"): ${sz} bytes (BOOT/RECOVERY partition = 33554432)"
             if [ "${sz}" -gt 33554432 ]; then
-              echo "::warning::Image is ${sz} bytes - TOO BIG for the 32 MB BOOT partition, it will not flash"
+              echo "::warning::Image is ${sz} bytes - TOO BIG for the 32 MB BOOT/RECOVERY partition, it will not flash"
             fi
           fi
 
@@ -689,18 +727,13 @@ jobs:
               echo "| \`${fn}\` | ${sz} | \`${sha}\` |"
             done
             echo ""
-            echo "### Flashing (Samsung download mode - there is NO fastboot)"
+            echo "### Flashing"
             echo ""
-            echo "> IMPORTANT: the J4+ bootloader only loads **BOOT** (the RECOVERY"
-            echo "> partition is inert). Flash the image to **BOOT** (flashing RECOVERY too is fine)."
-            echo ""
-            echo '```bash'
-            echo "# enter download mode: adb reboot download (or Vol Up+Vol Down+Power)"
-            echo "# one command sequence per download-mode session - both partitions in ONE call:"
-            echo "samloader flash --partition BOOT ${STEM}.img --partition RECOVERY ${STEM}.img --no-reboot"
-            echo '```'
-            echo "- Always pass --no-reboot; a second invocation in the same session will fail."
-            echo "- From an existing custom recovery you can also flash the ${STEM}.zip directly."
+            echo "- Flash the image to the **RECOVERY** partition with your usual tool - both"
+            echo "  BOOT and RECOVERY boot custom images on this device."
+            echo "- Flashing RECOVERY only keeps the ROM's boot.img intact; flash BOOT too only"
+            echo "  as a fallback (then restore the ROM boot.img to boot Android again)."
+            echo "- Or flash the ${STEM}.zip from an existing custom recovery."
           } > "${GITHUB_WORKSPACE}/release_body.md"
 
       - name: 🚀 发布至 GitHub Releases

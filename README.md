@@ -28,8 +28,9 @@ Open the **Actions** tab → *🦊 OrangeFox Recovery - Galaxy J4+ (j4primelte)*
 - `BUILD_TARGET`: `recovery`
 
 The workflow syncs the OrangeFox source, builds `recoveryimage`, checks that
-the image fits the device's **32 MB** BOOT partition, and uploads the
-`OrangeFox-*.img`/`.zip` to a GitHub Release.
+the image fits the device's **32 MB** `BOOT`/`RECOVERY` partitions, and uploads
+the `OrangeFox-*.img`/`.zip` to a GitHub Release. If the build fails, the tail
+of the build log is pushed to the `ci-debug` branch.
 
 > Testing this branch before it is merged to `main`? Set
 > `DEVICE_TREE_BRANCH` to your branch name when dispatching.
@@ -45,25 +46,27 @@ export FOX_BUILD_DEVICE=j4primelte
 . build/envsetup.sh && lunch twrp_j4primelte-eng && mka recoveryimage
 ```
 
-## Flashing — ⚠️ the bootloader loads **BOOT**, not RECOVERY
+## Flashing
 
-On this device the `RECOVERY` partition is **inert**: an image flashed there
-alone never boots (verified on hardware — the phone just comes up in Samsung's
-stock recovery). **Flash the image to `BOOT`** (adding `RECOVERY` too is fine).
+Flash the built `OrangeFox-*.img` to the **`RECOVERY`** partition with your
+usual flashing tool — both `BOOT` and `RECOVERY` boot custom images on this
+device (verified on hardware).
 
-Samsung's download mode accepts **one command sequence per entry**, so both
-partitions must be written in a single call, with `--no-reboot`:
+- Flashing **`RECOVERY` only** is the standard approach and leaves the ROM's
+  `boot.img` in `BOOT`, so Android keeps booting normally.
+- If a unit ignores `RECOVERY` (one widely-cited report for this model claims
+  the bootloader only loads `BOOT`), flash `BOOT` as well — but remember that
+  replaces the ROM's boot image, so booting Android afterwards requires
+  restoring the ROM's `boot.img` (or re-running the ROM installer).
+- You can also flash the OrangeFox `.zip` from an existing custom recovery.
 
-```bash
-adb reboot download          # or Vol Up + Vol Down + Power, then Vol Up
-samloader flash --partition BOOT     OrangeFox-*.img \
-               --partition RECOVERY OrangeFox-*.img --no-reboot
-```
+> If you flash through download mode with a CLI tool rather than your usual
+> one: Samsung's download mode accepts only one command sequence per entry —
+> write every partition in a single invocation and pass `--no-reboot`
+> (details in the [krumjahn install kit](https://github.com/krumjahn/lineageos-j4plus-install-kit)).
 
 Then reboot to recovery (Vol Up + Vol Down + Power, release Down when the
-screen goes off, keep Vol Up + Power). If you re-flash, exit download mode
-and re-enter it first — a second command in the same session fails with a
-handshake timeout that looks like a broken cable.
+screen goes off, keep Vol Up + Power).
 
 ## Using WiFi
 
