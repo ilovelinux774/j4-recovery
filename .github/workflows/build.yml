@@ -520,7 +520,7 @@ jobs:
               fi
             done
           done
-          set -e
+          set -euo pipefail
 
           if [ -z "${LUNCH_COMBO}" ]; then
             echo "ERROR: Could not find matching lunch combo for ${DEVICE_NAME} (tried: ${CANDIDATES[*]})"
@@ -553,43 +553,6 @@ jobs:
             "${BUILD_CMD}" -j"${JOBS}" adbd "${BUILD_TARGET}image" 2>&1 | tee -a "${BUILD_LOG}"
           fi
 
-      - name: Publish failure log to ci-debug branch
-        if: failure()
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          LOG="${GITHUB_WORKSPACE}/build.log"
-          OUT="${GITHUB_WORKSPACE}/ci-failure.log"
-          {
-            echo "=== run ${GITHUB_RUN_ID} / attempt ${GITHUB_RUN_ATTEMPT} ==="
-            date -u
-            free -h || true
-            swapon --show || true
-            df -h || true
-            sudo dmesg -T 2>/dev/null | grep -iE 'oom|killed process|out of memory' | tail -n 30 || true
-          } > "${OUT}"
-          if [ -f "${LOG}" ]; then
-            {
-              echo "=== build.log head (first 100 KB) ==="
-              head -c 100000 "${LOG}"
-              echo ""
-              echo "=== build.log tail (last 300 KB) ==="
-              tail -c 300000 "${LOG}"
-            } >> "${OUT}"
-          else
-            echo "build.log not found" >> "${OUT}"
-          fi
-          rm -rf /tmp/ci-debug && mkdir -p /tmp/ci-debug && cd /tmp/ci-debug
-          git init -q .
-          git checkout -q -b ci-debug
-          cp "${OUT}" build-failure.log
-          git add build-failure.log
-          git -c user.name=ci-bot -c user.email=ci-bot@users.noreply.github.com commit -qm "failure log for run ${GITHUB_RUN_ID} attempt ${GITHUB_RUN_ATTEMPT}"
-          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git push -qf origin ci-debug
-          echo "Published failure log to ci-debug branch"
-
       - name: Check image fits the 32 MB BOOT/RECOVERY partitions
         run: |
           set -euo pipefail
@@ -602,6 +565,9 @@ jobs:
             if [ "${sz}" -gt 33554432 ]; then
               echo "::warning::Image is ${sz} bytes - TOO BIG for the 32 MB BOOT/RECOVERY partition, it will not flash"
             fi
+          else
+            echo "::warning::No image found under ${OUT} - the build produced no output?"
+            ls -la "${OUT}" || true
           fi
 
       - name: 📊 查看 ccache 命中统计
@@ -745,3 +711,44 @@ jobs:
           prerelease: false
           files: |
             ${{ github.workspace }}/release_assets/*
+
+      - name: Publish failure log to ci-debug branch
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          LOG="${GITHUB_WORKSPACE}/build.log"
+          OUT="${GITHUB_WORKSPACE}/ci-failure.log"
+          {
+            echo "=== run ${GITHUB_RUN_ID} / attempt ${GITHUB_RUN_ATTEMPT} ==="
+            date -u
+            free -h || true
+            swapon --show || true
+            df -h || true
+            sudo dmesg -T 2>/dev/null | grep -iE 'oom|killed process|out of memory' | tail -n 30 || true
+            echo "=== out dir contents ==="
+            find "${FOX_DIR}/out/target/product" -maxdepth 3 -type f \( -name '*.img' -o -name '*.zip' \) 2>/dev/null | head -n 100 || true
+            ls -la "${FOX_DIR}/out/target/product/${DEVICE_NAME}" 2>/dev/null | tail -n 60 || true
+          } > "${OUT}"
+          if [ -f "${LOG}" ]; then
+            {
+              echo "=== build.log head (first 100 KB) ==="
+              head -c 100000 "${LOG}"
+              echo ""
+              echo "=== build.log tail (last 300 KB) ==="
+              tail -c 300000 "${LOG}"
+            } >> "${OUT}"
+          else
+            echo "build.log not found" >> "${OUT}"
+          fi
+          rm -rf /tmp/ci-debug && mkdir -p /tmp/ci-debug && cd /tmp/ci-debug
+          git init -q .
+          git checkout -q -b ci-debug
+          cp "${OUT}" build-failure.log
+          git add build-failure.log
+          git -c user.name=ci-bot -c user.email=ci-bot@users.noreply.github.com commit -qm "failure log for run ${GITHUB_RUN_ID} attempt ${GITHUB_RUN_ATTEMPT}"
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push -qf origin ci-debug
+          echo "Published failure log to ci-debug branch"
+
