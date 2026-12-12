@@ -126,7 +126,9 @@ TW_SCREEN_BLANK_ON_BOOT := true
 
 # TWRP / OrangeFox configuration
 TW_THEME := portrait_hdpi
-TW_EXTRA_LANGUAGES := true
+# Single-language UI: extra TWRP translations cost ramdisk space that the
+# 32 MB recovery partition cannot afford (English default stays).
+TW_EXTRA_LANGUAGES := false
 TW_DEFAULT_LANGUAGE := en
 TW_INPUT_BLACKLIST := hbtp_vm
 TW_USE_TOOLBOX := true
