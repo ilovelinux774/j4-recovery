@@ -99,6 +99,14 @@ TARGET_COPY_OUT_VENDOR := vendor
 
 # Recovery
 TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/recovery.fstab
+
+# The 32 MB recovery partition cannot hold a gzip-compressed OrangeFox
+# ramdisk (gzip build: 47,519,744 B > 33,554,432 B). The kernel has
+# CONFIG_RD_LZMA=y (j4primelte_defconfig), so LZMA-compress the recovery
+# ramdisk via the official OrangeFox switch (auto-sets
+# BOARD_RAMDISK_USE_LZMA). OrangeFox trees for small partitions use this.
+OF_USE_LZMA_COMPRESSION := 1
+BOARD_RAMDISK_USE_LZMA := true
 TARGET_USES_MKE2FS := true
 
 # Security patch level / anti-rollback
